@@ -1578,9 +1578,19 @@
     };
 
     const SUPABASE_URL = "https://ibtkwrqgfwessqadqeft.supabase.co";
-    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlidGt3cnFnZndlc3NxYWRxZWZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODgxMjEsImV4cCI6MjExMzA2NDEyMX0.6y3_jY-4lQqYmJD5f2xTTBiLWH3HDQjuem2bTQqFGOE";
+    const SUPABASE_KEY = "sb_publishable_K2wq6LSz4cfPXe1RD1PYig_VJUJWEnH";
     const sb = (window.supabase && window.supabase.createClient)
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          global: {
+            fetch: (url, options = {}) => {
+              const headers = new Headers(options.headers || {});
+              headers.set('apikey', SUPABASE_KEY);
+              headers.delete('Authorization');
+              return fetch(url, { ...options, headers });
+            }
+          }
+        })
       : null;
 
     const STORAGE_KEY = "hr_liga_ceifadores_cache_v1";
