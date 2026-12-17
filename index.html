@@ -1578,7 +1578,7 @@
     };
 
     const SUPABASE_URL = "https://ibtkwrqgfwessqadqeft.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_K2wq6LSz4cfPXe1RD1PYig_VJUJWEnH";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlidGt3cnFnZndlc3NxYWRxZWZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODgxMjEsImV4cCI6MjExMzA2NDEyMX0.6y3_jY-4lQqYmJD5f2xTTBiLWH3HDQjuem2bTQqFGOE";
     const sb = (window.supabase && window.supabase.createClient)
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
       : null;
@@ -1774,7 +1774,7 @@
         return true;
       } catch (err) {
         console.warn('Supabase sync fallback:', err);
-        setDbStatus(false, '● Modo Local (Verifique tabelas no Supabase)');
+        setDbStatus(false, '● Modo Local (' + (err && err.message ? err.message : 'Verifique Supabase') + ')');
         if (!silent) showToast('Não foi possível sincronizar com o banco agora.');
         return false;
       }
