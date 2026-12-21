@@ -1046,7 +1046,6 @@
     }
 
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -1202,7 +1201,7 @@
       <div class="rules-box">
         <div class="rule-item">
           <h4>1. Registro Unificado, Capacidade & Externo</h4>
-          <p>Todas as partidas são registradas por mapa em uma única base. Mapas de <strong>10–43</strong> comportam até <strong>3</strong>, mapas de <strong>100</strong> até <strong>5</strong>, e <strong>500 / Corrida do Ouro</strong> até <strong>7 jogadores</strong>. Permite-se até <strong>1 participante externo (fora da aliança)</strong>, respeitando o mínimo de <strong>4 jogadores da aliança</strong> nas coligações maiores.</p>
+          <p>Todas as partidas são registradas por mapa em uma única base. Mapas de <strong>10–43</strong> comportam até <strong>3</strong>, mapas de <strong>100</strong> até <strong>5</strong>, e <strong>500 / Corrida do Ouro</strong> até <strong>7 jogadores</strong>. Nos mapas de <strong>500 e Corrida do Ouro</strong> (7 vagas), permitem-se até <strong>2 participantes externos</strong> (mínimo de <strong>5 jogadores HR</strong> na coalizão final); nos demais mapas, permite-se até <strong>1 externo</strong>.</p>
         </div>
         <div class="rule-item">
           <h4>2. Derrotas & Mapas Acelerados (4x)</h4>
@@ -1579,19 +1578,90 @@
 
     const SUPABASE_URL = "https://ibtkwrqgfwessqadqeft.supabase.co";
     const SUPABASE_KEY = "sb_publishable_K2wq6LSz4cfPXe1RD1PYig_VJUJWEnH";
-    const sb = (window.supabase && window.supabase.createClient)
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-          global: {
-            fetch: (url, options = {}) => {
-              const headers = new Headers(options.headers || {});
-              headers.set('apikey', SUPABASE_KEY);
-              headers.delete('Authorization');
-              return fetch(url, { ...options, headers });
+
+    function createRestClient(baseUrl, apiKey) {
+      async function request(path, { method = 'GET', params = {}, body = undefined, prefer = '' } = {}) {
+        const url = new URL(baseUrl + path);
+        Object.entries(params).forEach(([k, v]) => {
+          if (v !== undefined && v !== null) url.searchParams.set(k, v);
+        });
+        const headers = {
+          'apikey': apiKey,
+          'Accept': 'application/json'
+        };
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        if (prefer) headers['Prefer'] = prefer;
+        const res = await fetch(url.toString(), {
+          method,
+          headers,
+          body: body !== undefined ? JSON.stringify(body) : undefined
+        });
+        const text = await res.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (_) { data = text; }
+        if (!res.ok) {
+          const msg = (data && (data.message || data.error_description || data.hint)) || ('HTTP ' + res.status);
+          return { data: null, error: { message: msg, status: res.status } };
+        }
+        return { data, error: null };
+      }
+
+      return {
+        from(table) {
+          const stateQ = {
+            _select: '*',
+            _filters: [],
+            _order: [],
+            _action: 'select',
+            _payload: null
+          };
+          const builder = {
+            select(cols = '*') {
+              stateQ._select = cols;
+              return builder;
+            },
+            eq(col, val) {
+              stateQ._filters.push([col, 'eq.' + val]);
+              return builder;
+            },
+            order(col, { ascending = true } = {}) {
+              stateQ._order.push(col + '.' + (ascending ? 'asc' : 'desc'));
+              return builder;
+            },
+            insert(payload) {
+              stateQ._action = 'insert';
+              stateQ._payload = payload;
+              return builder;
+            },
+            then(resolve, reject) {
+              const params = {};
+              if (stateQ._action === 'select') {
+                params.select = stateQ._select;
+                stateQ._filters.forEach(([k, v]) => { params[k] = v; });
+                if (stateQ._order.length) params.order = stateQ._order.join(',');
+                return request('/rest/v1/' + table, { method: 'GET', params }).then(resolve, reject);
+              }
+              if (stateQ._action === 'insert') {
+                return request('/rest/v1/' + table, {
+                  method: 'POST',
+                  body: stateQ._payload,
+                  prefer: 'return=minimal'
+                }).then(resolve, reject);
+              }
             }
-          }
-        })
-      : null;
+          };
+          return builder;
+        },
+        rpc(fnName, args = {}) {
+          return request('/rest/v1/rpc/' + fnName, {
+            method: 'POST',
+            body: args
+          });
+        }
+      };
+    }
+
+    const sb = createRestClient(SUPABASE_URL, SUPABASE_KEY);
 
     const STORAGE_KEY = "hr_liga_ceifadores_cache_v1";
 
@@ -1727,11 +1797,20 @@
           }
         });
 
-        // Map matches + participants
+        // Map matches + participants (preserva squad_id_snapshot histórico!)
         const partsByMatch = {};
+        const partSquadsByMatch = {};
         (partRes.data || []).forEach(p => {
           if (!partsByMatch[p.match_id]) partsByMatch[p.match_id] = [];
-          partsByMatch[p.match_id].push(p.is_external ? 'EXTERNAL' : p.player_id);
+          if (!partSquadsByMatch[p.match_id]) partSquadsByMatch[p.match_id] = {};
+          if (p.is_external) {
+            partsByMatch[p.match_id].push('EXTERNAL');
+          } else {
+            partsByMatch[p.match_id].push(p.player_id);
+            if (p.squad_id_snapshot && squadById[p.squad_id_snapshot]) {
+              partSquadsByMatch[p.match_id][p.player_id] = squadById[p.squad_id_snapshot];
+            }
+          }
         });
 
         state.matches = (matRes.data || []).map(m => {
@@ -1745,6 +1824,7 @@
             dateFormatted = pts.length === 3 ? `${pts[2]}/${pts[1]}/${pts[0]}` : m.played_at;
           }
           const players = partsByMatch[m.id] || [];
+          const playerSquads = partSquadsByMatch[m.id] || {};
           return {
             id: m.id,
             season: m.season_number,
@@ -1756,6 +1836,7 @@
             rival: m.rival_alliance_id ? (rivalById[m.rival_alliance_id] || '') : '',
             points: m.points_per_player,
             players,
+            playerSquads,
             hasExternal: players.includes('EXTERNAL'),
             date: dateFormatted
           };
@@ -1788,6 +1869,10 @@
         if (!silent) showToast('Não foi possível sincronizar com o banco agora.');
         return false;
       }
+    }
+
+    function getMaxExternal(mapType) {
+      return (mapType === '500' || mapType === 'CORRIDA') ? 2 : 1;
     }
 
     function getMatchPoints(rule, speed, result) {
@@ -1895,10 +1980,12 @@
         const involvedSquads = new Set();
         match.players.forEach(pid => {
           if (pid && pid !== 'EXTERNAL') {
+            const snapSquad = match.playerSquads && match.playerSquads[pid];
             const member = state.members.find(m => m.id === pid);
-            if (member && stats[member.squad]) {
-              stats[member.squad].points += pts;
-              involvedSquads.add(member.squad);
+            const squadName = snapSquad || (member ? member.squad : null);
+            if (squadName && stats[squadName]) {
+              stats[squadName].points += pts;
+              involvedSquads.add(squadName);
             }
           }
         });
@@ -1922,8 +2009,10 @@
         const involvedSquads = new Set();
         match.players.forEach(pid => {
           if (pid && pid !== 'EXTERNAL') {
+            const snapSquad = match.playerSquads && match.playerSquads[pid];
             const member = state.members.find(m => m.id === pid);
-            if (member) involvedSquads.add(member.squad);
+            const squadName = snapSquad || (member ? member.squad : null);
+            if (squadName) involvedSquads.add(squadName);
           }
         });
         involvedSquads.forEach(sq => {
@@ -2263,7 +2352,8 @@
         if (!rule.hasSpeed) speedEl.value = '1x';
       }
       if (infoEl) {
-        infoEl.textContent = `até ${rule.maxSlots} vagas • máx. 1 externo`;
+        const maxExt = getMaxExternal(mapTypeEl.value);
+        infoEl.textContent = `até ${rule.maxSlots} vagas • máx. ${maxExt} externo${maxExt > 1 ? 's' : ''}`;
       }
 
       const memberOpts = state.members
@@ -2406,9 +2496,10 @@
         return;
       }
 
+      const maxExt = getMaxExternal(mapType);
       const externalCount = chosen.filter(v => v === 'EXTERNAL').length;
-      if (externalCount > 1) {
-        showToast('A regra permite no máximo 1 participante externo (fora da aliança).');
+      if (externalCount > maxExt) {
+        showToast(`Para este mapa, a regra permite no máximo ${maxExt} participante${maxExt > 1 ? 's' : ''} externo${maxExt > 1 ? 's' : ''} (fora da aliança).`);
         return;
       }
 
@@ -2466,6 +2557,13 @@
         rival,
         points: pts,
         players: chosen,
+        playerSquads: chosen.reduce((acc, pid) => {
+          if (pid && pid !== 'EXTERNAL') {
+            const mem = state.members.find(m => m.id === pid);
+            if (mem) acc[pid] = mem.squad;
+          }
+          return acc;
+        }, {}),
         hasExternal: externalCount > 0,
         date: dateStr
       });
