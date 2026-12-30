@@ -1045,6 +1045,83 @@
       color: #fcd34d;
     }
 
+    .squad-card.clickable {
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .squad-card.clickable:hover {
+      transform: translateY(-2px);
+      border-color: var(--red-primary);
+      box-shadow: 0 8px 24px rgba(185, 28, 28, 0.22);
+    }
+    .squad-card.champion-squad.clickable:hover {
+      border-color: var(--gold-accent);
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.25);
+    }
+    .squad-card-footer-hint {
+      margin-top: 0.75rem;
+      padding-top: 0.55rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      justify-content: flex-end;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+    }
+    .squad-card.clickable:hover .squad-card-footer-hint {
+      color: #f87171;
+    }
+    .squad-card.champion-squad.clickable:hover .squad-card-footer-hint {
+      color: var(--gold-accent);
+    }
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-height: 55vh;
+      overflow-y: auto;
+      padding-right: 0.2rem;
+    }
+    .roster-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.6rem 0.75rem;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+    }
+    .roster-row.is-leader {
+      border-color: rgba(245, 158, 11, 0.42);
+      background: rgba(245, 158, 11, 0.06);
+    }
+    .roster-row.is-vice {
+      border-color: rgba(148, 163, 184, 0.35);
+      background: rgba(148, 163, 184, 0.05);
+    }
+    .btn-close-hr {
+      width: 100%;
+      padding: 0.7rem 1rem;
+      background: rgba(153, 27, 27, 0.14);
+      border: 1px solid #991b1b;
+      border-radius: 8px;
+      color: #fecaca;
+      font-family: 'Cinzel', serif;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-close-hr:hover {
+      background: linear-gradient(135deg, #7f1d1d, #b91c1c);
+      border-color: #ef4444;
+      color: #fff;
+      box-shadow: 0 0 18px rgba(185, 28, 28, 0.45);
+    }
   </style>
 </head>
 <body>
@@ -2123,7 +2200,7 @@
           ? getSquadGoldHRSVG(`Campeão da Temporada ${state.currentSeason - 1}`)
           : '';
         return `
-          <div class="squad-card ${isPrevChampion ? 'champion-squad' : ''}">
+          <div class="squad-card clickable ${isPrevChampion ? 'champion-squad' : ''}" onclick="openSquadRosterModal('${s.name.replace(/'/g, "\'")}')">
             ${isPrevChampion ? `<div class="champion-ribbon">👑 Campeão da Temporada ${state.currentSeason - 1}</div>` : ''}
             <div class="squad-header">
               <div style="display:flex; align-items:center; gap:0.85rem;">
@@ -2149,6 +2226,7 @@
                 <div class="stat-lbl">Membros</div>
               </div>
             </div>
+            <div class="squad-card-footer-hint">Ver elenco ▸</div>
           </div>
         `;
       }).join('');
@@ -2326,6 +2404,103 @@
         roleSel.value = member.role || '';
         if (sqRoleSel) sqRoleSel.value = member.squadRole || '';
       }
+    }
+
+    function getSquadRoleOrder(squadRole) {
+      if (squadRole === 'Líder') return 0;
+      if (squadRole === 'Vice-Líder') return 1;
+      return 2;
+    }
+
+    function openSquadRosterModal(squadName) {
+      const squad = state.squads.find(s => s.name === squadName);
+      if (!squad) return;
+
+      const seasonFilterEl = document.getElementById('squadSeasonFilter');
+      const seasonFilter = (seasonFilterEl && seasonFilterEl.value) ? seasonFilterEl.value : String(state.currentSeason);
+      const seasonLabel = seasonFilter === 'ALL' ? 'Todas as Temporadas' : `Temporada ${seasonFilter}`;
+      const mStats = computeMemberStats(seasonFilter);
+      const sqStats = computeSquadStats(seasonFilter);
+      const sqPts = sqStats[squad.name]?.points || 0;
+      const sqWins = sqStats[squad.name]?.wins || 0;
+
+      const roster = state.members
+        .filter(m => m.squad === squad.name)
+        .map(m => ({
+          ...m,
+          points: mStats[m.id]?.points || 0,
+          wins: mStats[m.id]?.wins || 0
+        }))
+        .sort((a, b) =>
+          getSquadRoleOrder(a.squadRole) - getSquadRoleOrder(b.squadRole) ||
+          b.points - a.points ||
+          b.wins - a.wins ||
+          a.nick.localeCompare(b.nick, 'pt-BR')
+        );
+
+      const emblemHtml = squad.logo
+        ? `<img src="${squad.logo}" alt="${squad.name}" />`
+        : squad.symbol;
+
+      const headerEl = document.getElementById('squadRosterHeader');
+      if (headerEl) {
+        headerEl.innerHTML = `
+          <div style="display:flex; align-items:center; gap:0.85rem;">
+            <div class="squad-emblem">${emblemHtml}</div>
+            <div>
+              <div style="font-family:'Cinzel',serif; font-weight:800; font-size:1.1rem; color:#fff;">${squad.name.toUpperCase()}</div>
+              <div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.15rem;">${seasonLabel} • ${roster.length} membro${roster.length === 1 ? '' : 's'}</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:1rem; text-align:right; margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid rgba(255,255,255,0.08);">
+            <div style="flex:1; text-align:left;">
+              <div style="font-size:1.1rem; font-weight:800; color:${sqPts < 0 ? '#f87171' : '#fff'};">${sqPts}</div>
+              <div style="font-size:0.68rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Pontos do Squad</div>
+            </div>
+            <div style="flex:1; text-align:right;">
+              <div style="font-size:1.1rem; font-weight:800; color:#fff;">${sqWins}</div>
+              <div style="font-size:0.68rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Vitórias</div>
+            </div>
+          </div>
+        `;
+      }
+
+      const listEl = document.getElementById('squadRosterList');
+      if (listEl) {
+        if (roster.length === 0) {
+          listEl.innerHTML = '<div style="font-size:0.86rem; color:var(--text-muted); text-align:center; padding:1rem;">Nenhum membro alocado neste esquadrão.</div>';
+        } else {
+          listEl.innerHTML = roster.map(m => {
+            const roleClass = m.squadRole === 'Líder' ? 'is-leader' : (m.squadRole === 'Vice-Líder' ? 'is-vice' : '');
+            const negClass = m.points < 0 ? 'negative' : '';
+            return `
+              <div class="roster-row ${roleClass}">
+                <div style="display:flex; align-items:center; gap:0.65rem; min-width:0;">
+                  <img class="avatar-sm ${m.role ? 'leader-avatar' : ''}" src="${m.avatar}" alt="${m.nick}" />
+                  <div style="min-width:0;">
+                    <div class="player-name" style="font-size:0.9rem;">
+                      ${m.nick}${renderPlayerBadges(m.id)} ${renderSquadRoleBadge(m.squadRole, m.squad)}
+                    </div>
+                    <div class="player-meta">ID ${m.id} • ${m.wins} vitórias</div>
+                  </div>
+                </div>
+                <div class="rank-right" style="flex-shrink:0;">
+                  <div class="points-val ${negClass}" style="font-size:1rem;">${m.points}</div>
+                  <div class="points-label" style="font-size:0.62rem;">PTS</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      const modalEl = document.getElementById('squadRosterModal');
+      if (modalEl) modalEl.classList.add('open');
+    }
+
+    function closeSquadRosterModal() {
+      const modalEl = document.getElementById('squadRosterModal');
+      if (modalEl) modalEl.classList.remove('open');
     }
 
     function populateSelects() {
@@ -2951,6 +3126,19 @@
       <div style="display:flex; gap:0.6rem; justify-content:flex-end;">
         <button class="btn" onclick="closeTurnSeasonModal()">Cancelar</button>
         <button class="btn btn-primary" style="background:linear-gradient(135deg,#991b1b,#dc2626);" onclick="confirmTurnSeason()">Confirmar Virada</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="squadRosterModal" onclick="if(event.target===this) closeSquadRosterModal()">
+    <div class="modal-card" style="max-width:480px; border:1px solid rgba(255,255,255,0.14);">
+      <div class="modal-header" style="margin-bottom:0.75rem;">
+        <h3 style="font-size:0.95rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">Ficha do Esquadrão</h3>
+        <button class="close-modal" onclick="closeSquadRosterModal()">&times;</button>
+      </div>
+      <div id="squadRosterHeader" style="margin-bottom:1rem;"></div>
+      <div id="squadRosterList" class="roster-list"></div>
+      <div style="margin-top:1rem;">
+        <button class="btn-close-hr" onclick="closeSquadRosterModal()">Fechar Ficha</button>
       </div>
     </div>
   </div>
