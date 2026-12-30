@@ -2675,6 +2675,10 @@
     }
 
     function turnSeason() {
+      if (!state.adminLogged) {
+        showToast('Acesso restrito ao administrador logado.');
+        return;
+      }
       const curr = state.currentSeason;
       const next = curr + 1;
       const msgEl = document.getElementById('turnSeasonModalMsg');
@@ -2684,15 +2688,20 @@
         msgEl.innerHTML = `Tem certeza que deseja <strong>ENCERRAR a Temporada ${curr}</strong> e iniciar a <strong>Temporada ${next}</strong>?<br><br>Isso entregará as insígnias definitivas de <strong>Top 1</strong>, <strong>Top 2</strong> e <strong>Esquadrão Campeão</strong> da Temporada ${curr}.`;
       }
       if (inputEl) inputEl.value = '';
-      if (modalEl) modalEl.classList.add('active');
+      if (modalEl) modalEl.classList.add('open');
     }
 
     function closeTurnSeasonModal() {
       const modalEl = document.getElementById('turnSeasonModal');
-      if (modalEl) modalEl.classList.remove('active');
+      if (modalEl) modalEl.classList.remove('open');
     }
 
     async function confirmTurnSeason() {
+      if (!state.adminLogged) {
+        closeTurnSeasonModal();
+        showToast('Acesso restrito ao administrador logado.');
+        return;
+      }
       const inputEl = document.getElementById('turnSeasonConfirmInput');
       const typed = inputEl ? inputEl.value.trim().toUpperCase() : '';
       if (typed !== 'VIRAR') {
@@ -2928,9 +2937,12 @@
     updatePendingBadge();
     syncFromSupabase(true);
   </script>
-  <div class="modal-overlay" id="turnSeasonModal" onclick="if(event.target===this) closeTurnSeasonModal()">
-    <div class="modal" style="max-width:420px; border:1px solid rgba(239,68,68,0.45);">
-      <h3 style="color:#f87171; margin-bottom:0.65rem;">⚠️ Confirmar Virada de Temporada</h3>
+  <div class="modal-backdrop" id="turnSeasonModal" onclick="if(event.target===this) closeTurnSeasonModal()">
+    <div class="modal-card" style="border:1px solid rgba(239,68,68,0.55);">
+      <div class="modal-header">
+        <h3 style="color:#f87171; font-size:1.05rem;">⚠️ Confirmar Virada de Temporada</h3>
+        <button class="close-modal" onclick="closeTurnSeasonModal()">&times;</button>
+      </div>
       <p id="turnSeasonModalMsg" style="font-size:0.88rem; color:var(--text-secondary); line-height:1.5; margin-bottom:1rem;"></p>
       <div class="form-group" style="margin-bottom:1rem;">
         <label style="font-size:0.8rem; color:var(--text-muted);">Para evitar missclick, digite <strong style="color:#fff;">VIRAR</strong> abaixo:</label>
