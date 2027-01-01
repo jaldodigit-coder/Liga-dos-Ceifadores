@@ -2009,7 +2009,7 @@
             ? mrRes.data.filter(r => r.match_id === m.id).map(r => rivalById[r.rival_alliance_id]).filter(Boolean)
             : [];
           const legacyRival = m.rival_alliance_id ? (rivalById[m.rival_alliance_id] || '') : '';
-          const rivalsList = multiRivals.length > 0 ? multiRivals : (legacyRival ? [legacyRival] : []);
+          const rivalsList = [...new Set([...(legacyRival ? [legacyRival] : []), ...multiRivals])];
           return {
             id: m.id,
             season: m.season_number,
