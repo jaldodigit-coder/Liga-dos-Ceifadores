@@ -2898,7 +2898,9 @@
             p_rival_alliance_ids: rivalIds
           });
           if (mrSave.error) {
-            console.warn('match_rivals save warning:', mrSave.error);
+            showFeedbackModal('error', 'Erro ao Salvar Alianças Rivais', mrSave.error.message || 'Falha ao gravar rivais extras na tabela match_rivals.');
+            await syncFromSupabase(true);
+            return;
           }
         }
         state.selectedRivals = [];
