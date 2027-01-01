@@ -1179,6 +1179,45 @@
     .rival-chip button:hover {
       color: #fff;
     }
+    .feedback-modal-card.success {
+      border: 1px solid #16a34a;
+      box-shadow: 0 0 28px rgba(22, 163, 74, 0.25);
+    }
+    .feedback-modal-card.error {
+      border: 1px solid #dc2626;
+      box-shadow: 0 0 28px rgba(220, 38, 38, 0.3);
+    }
+    .feedback-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      margin: 0 auto 0.75rem;
+    }
+    .feedback-icon.success {
+      background: rgba(22, 163, 74, 0.16);
+      border: 1px solid #22c55e;
+      color: #4ade80;
+    }
+    .feedback-icon.error {
+      background: rgba(220, 38, 38, 0.16);
+      border: 1px solid #ef4444;
+      color: #f87171;
+    }
+    .btn-close-hr.success-btn {
+      background: rgba(22, 163, 74, 0.16);
+      border-color: #16a34a;
+      color: #bbf7d0;
+    }
+    .btn-close-hr.success-btn:hover {
+      background: linear-gradient(135deg, #166534, #16a34a);
+      border-color: #4ade80;
+      color: #fff;
+      box-shadow: 0 0 16px rgba(22, 163, 74, 0.4);
+    }
   </style>
 </head>
 <body>
@@ -2727,6 +2766,34 @@
       renderPendingAvatars();
     }
 
+    function showFeedbackModal(type, title, message) {
+      const backdrop = document.getElementById('adminFeedbackModal');
+      const card = document.getElementById('adminFeedbackCard');
+      const icon = document.getElementById('adminFeedbackIcon');
+      const titleEl = document.getElementById('adminFeedbackTitle');
+      const msgEl = document.getElementById('adminFeedbackMsg');
+      const btn = document.getElementById('adminFeedbackBtn');
+      if (!backdrop || !card) {
+        showToast(message);
+        return;
+      }
+      const isOk = type === 'success';
+      card.className = 'modal-card feedback-modal-card ' + (isOk ? 'success' : 'error');
+      icon.className = 'feedback-icon ' + (isOk ? 'success' : 'error');
+      icon.textContent = isOk ? '✓' : '✕';
+      titleEl.textContent = title || (isOk ? 'Operação Concluída' : 'Erro na Operação');
+      titleEl.style.color = isOk ? '#4ade80' : '#f87171';
+      msgEl.textContent = message || '';
+      btn.className = 'btn-close-hr ' + (isOk ? 'success-btn' : '');
+      btn.textContent = isOk ? 'OK' : 'Entendi';
+      backdrop.classList.add('open');
+    }
+
+    function closeFeedbackModal() {
+      const backdrop = document.getElementById('adminFeedbackModal');
+      if (backdrop) backdrop.classList.remove('open');
+    }
+
     function addSelectedRivalChip(explicitName) {
       const sel = document.getElementById('admRivalSelect');
       const name = explicitName || (sel ? sel.value : '');
@@ -2820,7 +2887,7 @@
           p_proof_url: null
         });
         if (error) {
-          showToast('Erro ao salvar partida: ' + error.message);
+          showFeedbackModal('error', 'Erro ao Salvar Partida', error.message);
           return;
         }
         const rivalIds = rivalsList.map(r => state.rivalMap[r]).filter(Boolean);
@@ -2879,7 +2946,7 @@
       state.selectedRivals = [];
       renderSelectedRivalChips();
       onMapConfigChange();
-      showToast(`Partida registrada localmente (${sign}${pts} pts/jogador)!`);
+      showFeedbackModal('success', 'Partida Registrada (Modo Local)', `Mapa ${mapIdRaw} salvo localmente (${sign}${pts} pts/jogador).`);
     }
 
     async function addRivalAlliance() {
@@ -2906,7 +2973,7 @@
         await syncFromSupabase(true);
         document.getElementById('admRivalSelect').value = name;
         input.value = '';
-        showToast(`Aliança "${name}" salva no banco de dados!`);
+        showFeedbackModal('success', 'Aliança Cadastrada!', `"${name}" foi salva no Banco Oficial HR.`);
         return;
       }
 
@@ -3021,11 +3088,11 @@
       if (state.dbOnline && sb) {
         const { data, error } = await sb.rpc('turn_season', { p_admin_pin: state.adminPin });
         if (error) {
-          showToast('Erro ao virar temporada: ' + error.message);
+          showFeedbackModal('error', 'Erro ao Virar Temporada', error.message);
           return;
         }
         await syncFromSupabase(true);
-        showToast(`Temporada ${data} iniciada no banco! Títulos entregues.`);
+        showFeedbackModal('success', 'Temporada Virada!', `Temporada ${data} iniciada com sucesso no Banco Oficial HR. Títulos entregues.`);
         return;
       }
 
@@ -3193,11 +3260,11 @@
           p_approve: true
         });
         if (error) {
-          showToast('Erro ao aprovar avatar: ' + error.message);
+          showFeedbackModal('error', 'Erro ao Aprovar Avatar', error.message);
           return;
         }
         await syncFromSupabase(true);
-        showToast(`Avatar de ${item.nick} aprovado e salvo no banco!`);
+        showFeedbackModal('success', 'Avatar Aprovado!', `O novo avatar de ${item.nick} foi salvo no Banco Oficial HR.`);
         return;
       }
       const member = state.members.find(m => m.id === item.memberId);
@@ -3220,7 +3287,7 @@
           p_approve: false
         });
         if (error) {
-          showToast('Erro ao recusar avatar: ' + error.message);
+          showFeedbackModal('error', 'Erro ao Recusar Avatar', error.message);
           return;
         }
         await syncFromSupabase(true);
@@ -3270,6 +3337,14 @@
       <div style="margin-top:1rem;">
         <button class="btn-close-hr" onclick="closeSquadRosterModal()">Fechar Ficha</button>
       </div>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="adminFeedbackModal" onclick="if(event.target===this) closeFeedbackModal()">
+    <div class="modal-card feedback-modal-card success" id="adminFeedbackCard" style="max-width:390px; text-align:center;">
+      <div class="feedback-icon success" id="adminFeedbackIcon">✓</div>
+      <h3 id="adminFeedbackTitle" style="font-family:'Cinzel',serif; font-size:1.08rem; margin-bottom:0.5rem;">Operação Concluída</h3>
+      <p id="adminFeedbackMsg" style="font-size:0.88rem; color:var(--text-secondary); line-height:1.5; margin-bottom:1.15rem;"></p>
+      <button class="btn-close-hr success-btn" id="adminFeedbackBtn" onclick="closeFeedbackModal()">OK</button>
     </div>
   </div>
 </body>
