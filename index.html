@@ -1122,6 +1122,63 @@
       color: #fff;
       box-shadow: 0 0 18px rgba(185, 28, 28, 0.45);
     }
+    .rival-picker-row {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+    }
+    .btn-add-rival-chip {
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: rgba(185, 28, 28, 0.18);
+      border: 1px solid #991b1b;
+      color: #fecaca;
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .btn-add-rival-chip:hover {
+      background: #991b1b;
+      border-color: #ef4444;
+      color: #fff;
+    }
+    .rival-chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.5rem;
+    }
+    .rival-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.55rem;
+      background: rgba(185, 28, 28, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #fecaca;
+    }
+    .rival-chip button {
+      background: none;
+      border: none;
+      color: #f87171;
+      font-size: 0.95rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 0.1rem;
+    }
+    .rival-chip button:hover {
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -1378,7 +1435,11 @@
             </div>
             <div class="form-group">
               <label>Aliança Inimiga (Cad_Aliancas)</label>
-              <select id="admRivalSelect" class="form-control"></select>
+              <div class="rival-picker-row">
+                <select id="admRivalSelect" class="form-control"></select>
+                <button type="button" class="btn-add-rival-chip" onclick="addSelectedRivalChip()" title="Adicionar aliança derrotada">+</button>
+              </div>
+              <div id="admSelectedRivals" class="rival-chips-wrap"></div>
             </div>
           </div>
 
@@ -1755,6 +1816,7 @@
         squads: JSON.parse(JSON.stringify(INITIAL_SQUADS)),
         members: INITIAL_MEMBERS.map(m => ({ ...m })),
         rivals: [...INITIAL_RIVALS],
+        selectedRivals: [],
         rivalMap: {},
         squadIdMap: {},
         matches: [],
@@ -1795,7 +1857,8 @@
           titRes,
           matRes,
           partRes,
-          avRes
+          avRes,
+          mrRes
         ] = await Promise.all([
           sb.from('squads').select('*').eq('is_active', true).order('display_order', { ascending: true }),
           sb.from('members').select('*').eq('is_active', true),
@@ -1804,7 +1867,8 @@
           sb.from('historical_titles').select('*').order('season_number', { ascending: true }),
           sb.from('matches').select('*').order('created_at', { ascending: false }),
           sb.from('match_participants').select('*').order('slot_number', { ascending: true }),
-          sb.from('avatar_requests').select('*').eq('status', 'PENDING').order('created_at', { ascending: true })
+          sb.from('avatar_requests').select('*').eq('status', 'PENDING').order('created_at', { ascending: true }),
+          sb.from('match_rivals').select('*')
         ]);
 
         if (sqRes.error) throw sqRes.error;
@@ -1902,6 +1966,11 @@
           }
           const players = partsByMatch[m.id] || [];
           const playerSquads = partSquadsByMatch[m.id] || {};
+          const multiRivals = (mrRes && !mrRes.error && mrRes.data)
+            ? mrRes.data.filter(r => r.match_id === m.id).map(r => rivalById[r.rival_alliance_id]).filter(Boolean)
+            : [];
+          const legacyRival = m.rival_alliance_id ? (rivalById[m.rival_alliance_id] || '') : '';
+          const rivalsList = multiRivals.length > 0 ? multiRivals : (legacyRival ? [legacyRival] : []);
           return {
             id: m.id,
             season: m.season_number,
@@ -1910,7 +1979,8 @@
             speed: m.speed,
             result: m.result,
             mapId: m.map_game_id,
-            rival: m.rival_alliance_id ? (rivalById[m.rival_alliance_id] || '') : '',
+            rival: rivalsList[0] || '',
+            rivals: rivalsList,
             points: m.points_per_player,
             players,
             playerSquads,
@@ -2078,11 +2148,12 @@
     function computeFreguesia() {
       const map = {};
       state.matches.forEach(match => {
-        if (match.result !== 'VITORIA' || !match.rival) return;
-        if (!map[match.rival]) {
-          map[match.rival] = { rival: match.rival, total: 0, bySquad: {} };
-        }
-        map[match.rival].total += 1;
+        if (match.result !== 'VITORIA') return;
+        const rivalsList = (Array.isArray(match.rivals) && match.rivals.length > 0)
+          ? match.rivals
+          : (match.rival ? [match.rival] : []);
+        if (rivalsList.length === 0) return;
+
         const involvedSquads = new Set();
         match.players.forEach(pid => {
           if (pid && pid !== 'EXTERNAL') {
@@ -2092,8 +2163,15 @@
             if (squadName) involvedSquads.add(squadName);
           }
         });
-        involvedSquads.forEach(sq => {
-          map[match.rival].bySquad[sq] = (map[match.rival].bySquad[sq] || 0) + 1;
+
+        rivalsList.forEach(rivName => {
+          if (!map[rivName]) {
+            map[rivName] = { rival: rivName, total: 0, bySquad: {} };
+          }
+          map[rivName].total += 1;
+          involvedSquads.forEach(sq => {
+            map[rivName].bySquad[sq] = (map[rivName].bySquad[sq] || 0) + 1;
+          });
         });
       });
       return Object.values(map);
@@ -2294,7 +2372,7 @@
                 <span class="map-id-badge">Mapa ${v.mapId}</span>
                 <span class="squad-tag">T${v.season}</span>
                 ${v.result === 'DERROTA' ? '<span class="defeat-tag">Derrota</span>' : ''}
-                ${v.rival ? `<span class="fregues-pill">💀 ${v.rival}</span>` : ''}
+                ${((Array.isArray(v.rivals) && v.rivals.length > 0) ? v.rivals : (v.rival ? [v.rival] : [])).map(r => `<span class="fregues-pill">💀 ${r}</span>`).join(' ')}
               </div>
               <div style="font-size:0.84rem; color:var(--text-muted);">
                 Time: <span style="color:#f4f4f5;">${playerNames}</span> • ${v.date}
@@ -2649,6 +2727,39 @@
       renderPendingAvatars();
     }
 
+    function addSelectedRivalChip(explicitName) {
+      const sel = document.getElementById('admRivalSelect');
+      const name = explicitName || (sel ? sel.value : '');
+      if (!name) return;
+      if (!Array.isArray(state.selectedRivals)) state.selectedRivals = [];
+      if (state.selectedRivals.includes(name)) {
+        showToast(`"${name}" já está adicionada.`);
+        return;
+      }
+      state.selectedRivals.push(name);
+      if (sel) sel.value = '';
+      renderSelectedRivalChips();
+    }
+
+    function removeSelectedRivalChip(index) {
+      if (!Array.isArray(state.selectedRivals)) return;
+      state.selectedRivals.splice(index, 1);
+      renderSelectedRivalChips();
+    }
+
+    function renderSelectedRivalChips() {
+      const wrap = document.getElementById('admSelectedRivals');
+      if (!wrap) return;
+      const list = Array.isArray(state.selectedRivals) ? state.selectedRivals : [];
+      if (list.length === 0) {
+        wrap.innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = list.map((name, idx) =>
+        `<span class="rival-chip">💀 ${name} <button type="button" onclick="removeSelectedRivalChip(${idx})" aria-label="Remover ${name}">&times;</button></span>`
+      ).join('');
+    }
+
     async function registerMatch() {
       const mapType = document.getElementById('admMapType').value;
       const rule = MAP_RULES[mapType];
@@ -2656,7 +2767,10 @@
       const result = document.getElementById('admMatchResult').value;
       const season = parseInt(document.getElementById('admSeasonSelect').value, 10) || state.currentSeason;
       const mapIdRaw = document.getElementById('admMapId').value.trim();
-      const rival = document.getElementById('admRivalSelect').value;
+      const dropdownRival = document.getElementById('admRivalSelect').value;
+      const rivalsList = Array.isArray(state.selectedRivals) ? [...state.selectedRivals] : [];
+      if (dropdownRival && !rivalsList.includes(dropdownRival)) rivalsList.push(dropdownRival);
+      const rival = rivalsList[0] || '';
 
       if (!mapIdRaw) {
         showToast('Informe o ID do Mapa para auditoria.');
@@ -2709,6 +2823,19 @@
           showToast('Erro ao salvar partida: ' + error.message);
           return;
         }
+        const rivalIds = rivalsList.map(r => state.rivalMap[r]).filter(Boolean);
+        if (data && rivalIds.length > 0) {
+          const mrSave = await sb.rpc('admin_add_match_rivals', {
+            p_admin_pin: state.adminPin,
+            p_match_id: data,
+            p_rival_alliance_ids: rivalIds
+          });
+          if (mrSave.error) {
+            console.warn('match_rivals save warning:', mrSave.error);
+          }
+        }
+        state.selectedRivals = [];
+        renderSelectedRivalChips();
         document.getElementById('admMapId').value = '';
         await syncFromSupabase(true);
         showToast(`Partida salva no banco (${sign}${pts} pts/jogador) para ${alliancePlayers.length} membro(s)!`);
@@ -2730,6 +2857,7 @@
         result,
         mapId: mapIdRaw.startsWith('#') ? mapIdRaw : '#' + mapIdRaw,
         rival,
+        rivals: rivalsList,
         points: pts,
         players: chosen,
         playerSquads: chosen.reduce((acc, pid) => {
@@ -2748,6 +2876,8 @@
       renderVictories();
       renderFreguesia();
       document.getElementById('admMapId').value = '';
+      state.selectedRivals = [];
+      renderSelectedRivalChips();
       onMapConfigChange();
       showToast(`Partida registrada localmente (${sign}${pts} pts/jogador)!`);
     }
